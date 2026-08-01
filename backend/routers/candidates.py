@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import EmailStr
 
@@ -13,6 +15,8 @@ from schemas.applications import (
 from schemas.jobs import JobListPublicOut
 from services import applications as applications_service
 from services.notifications import enqueue_application_confirmation
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["candidates"])
 
@@ -39,14 +43,21 @@ async def list_jobs(
     limit: int = Query(default=20, ge=1, le=100),
 ) -> JobListPublicOut:
     cache_key = cursor or ""
-    cached = await get_jobs_page(redis, cache_key)
+    cached = None
+    try:
+        cached = await get_jobs_page(redis, cache_key)
+    except Exception:
+        logger.warning("jobs cache read failed; serving from db", exc_info=True)
     if cached is not None:
         return JobListPublicOut.model_validate_json(cached)
     items, next_cursor = await applications_service.list_open_jobs(
         session, limit, cursor
     )
     page = JobListPublicOut(items=items, next_cursor=next_cursor)
-    await set_jobs_page(redis, cache_key, page.model_dump_json(), settings.jobs_cache_ttl_seconds)
+    try:
+        await set_jobs_page(redis, cache_key, page.model_dump_json(), settings.jobs_cache_ttl_seconds)
+    except Exception:
+        logger.warning("jobs cache write failed; response served without caching", exc_info=True)
     return page
 
 

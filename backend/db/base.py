@@ -16,6 +16,8 @@ def create_engine(settings: Settings) -> AsyncEngine:
         max_overflow=settings.db_max_overflow,
         # PgBouncer transaction mode can leave pooled connections stale.
         pool_pre_ping=True,
+        # fail fast instead of piling up waiters for a connection
+        pool_timeout=settings.db_pool_acquire_timeout_seconds,
         connect_args={
             # asyncpg prepared statements break behind PgBouncer
             "statement_cache_size": 0,

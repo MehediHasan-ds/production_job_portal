@@ -1,6 +1,8 @@
 import asyncio
 import json
 import logging
+import random
+import time
 from email.message import EmailMessage
 
 import redis.asyncio as aioredis
@@ -13,6 +15,12 @@ logger = logging.getLogger(__name__)
 
 class MailerError(Exception):
     pass
+
+
+def jittered_backoff(base: float, attempt: int) -> float:
+    # Full jitter spreads reconnects so a recovering SMTP isn't slammed by
+    # every worker retrying at the same instant.
+    return random.uniform(0, base * attempt)
 
 
 async def make_smtp_client(settings: Settings) -> SMTP:
@@ -47,7 +55,7 @@ async def replace_client(
         try:
             return await make_smtp_client(settings)
         except Exception:
-            await asyncio.sleep(settings.mailer_retry_backoff_seconds)
+            await asyncio.sleep(jittered_backoff(settings.mailer_retry_backoff_seconds, 1))
     return None
 
 
@@ -76,7 +84,9 @@ async def deliver(
                 raise MailerError("smtp unavailable") from last
             pool.put_nowait(replacement)
             if attempt < settings.mailer_send_attempts:
-                await asyncio.sleep(settings.mailer_retry_backoff_seconds * attempt)
+                await asyncio.sleep(
+                    jittered_backoff(settings.mailer_retry_backoff_seconds, attempt)
+                )
     raise MailerError(f"permanently failed for {payload['to']}") from last
 
 
@@ -134,6 +144,7 @@ async def run(settings: Settings) -> None:
     await recover(redis, settings)
 
     tasks: set[asyncio.Task] = set()
+    last_log = time.monotonic()
 
     try:
         while True:
@@ -145,6 +156,20 @@ async def run(settings: Settings) -> None:
                 dest="RIGHT",
             )
             if raw is None:
+                # Queue idle tick; report depth so a backlog is visible.
+                now = time.monotonic()
+                if now - last_log >= settings.mailer_queue_log_seconds:
+                    queued = await redis.llen(settings.email_queue_name)
+                    processing = await redis.llen(
+                        settings.email_processing_queue_name
+                    )
+                    logger.info(
+                        "mailer queue depth queued=%d processing=%d in_flight=%d",
+                        queued,
+                        processing,
+                        len(tasks),
+                    )
+                    last_log = now
                 continue
             while len(tasks) >= settings.mailer_max_inflight:
                 await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)

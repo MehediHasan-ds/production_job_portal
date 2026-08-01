@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     db_pool_size: int = 10
     db_max_overflow: int = 20
     db_connect_timeout_seconds: int = 5
+    db_pool_acquire_timeout_seconds: int = 5
 
     redis_url: str = "redis://localhost:6379/0"
     redis_socket_connect_timeout_seconds: int = 5
@@ -40,12 +41,19 @@ class Settings(BaseSettings):
     mailer_max_deliveries: int = 5
     mailer_retry_backoff_seconds: float = 1.0
     mailer_pool_get_timeout_seconds: float = 5.0
+    mailer_queue_log_seconds: int = 60
 
     session_cookie_name: str = "session"
     session_ttl_seconds: int = 43200
     password_hash_iterations: int = 600_000
     login_rate_limit_per_minute: int = 10
     apply_rate_limit_per_hour: int = 10
+
+    # overload guard: shed past this many concurrent in-flight requests per worker
+    max_inflight_requests: int = 100
+    max_request_body_bytes: int = 1_000_000
+    # how long the load shedder tells clients to wait before retrying
+    load_shed_retry_after_seconds: int = 5
 
 
 @lru_cache

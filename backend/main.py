@@ -32,6 +32,8 @@ async def lifespan(app: FastAPI):
     app.state.engine = engine
     app.state.session_factory = session_factory
     app.state.redis = redis
+    # per-worker in-flight counter for the load shedder middleware
+    app.state.inflight = 0
 
     logger.info("starting application env=%s", settings.app_env)
     yield
@@ -50,9 +52,41 @@ def create_app() -> FastAPI:
     app.include_router(recruiters.router)
 
     @app.middleware("http")
-    async def request_context(request: Request, call_next):
+    async def overload_guard(request: Request, call_next):
         rid = new_request_id()
-        response = await call_next(request)
+        settings = get_settings()
+        # Shed work before it can queue on a DB/Redis connection. Never shed the
+        # liveness/readiness probes so orchestrators can still see the worker.
+        shed = request.url.path not in ("/health", "/ready")
+        if shed:
+            length = request.headers.get("content-length")
+            if length and length.isdigit() and int(length) > settings.max_request_body_bytes:
+                return JSONResponse(
+                    status_code=413,
+                    content={
+                        "code": "payload_too_large",
+                        "detail": "request body too large",
+                    },
+                    headers={"X-Request-ID": rid},
+                )
+            if app.state.inflight >= settings.max_inflight_requests:
+                return JSONResponse(
+                    status_code=503,
+                    content={
+                        "code": "overloaded",
+                        "detail": "server is overloaded, retry later",
+                    },
+                    headers={
+                        "Retry-After": str(settings.load_shed_retry_after_seconds),
+                        "X-Request-ID": rid,
+                    },
+                )
+            app.state.inflight += 1
+        try:
+            response = await call_next(request)
+        finally:
+            if shed:
+                app.state.inflight -= 1
         response.headers["X-Request-ID"] = rid
         return response
 
