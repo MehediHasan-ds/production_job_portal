@@ -6,7 +6,13 @@ from pydantic import EmailStr
 from cache import get_jobs_page, jobs_page_lock, set_jobs_page
 from config import Settings
 from core.exceptions import TooManyRequestsError
-from dependencies import RedisDep, SessionDep, SettingsDep
+from dependencies import (
+    CandidateDep,
+    HashSchedulerDep,
+    RedisDep,
+    SessionDep,
+    SettingsDep,
+)
 from schemas.applications import (
     ApplicationOut,
     ApplicationStatusOut,
@@ -15,6 +21,10 @@ from schemas.applications import (
 from schemas.jobs import JobListPublicOut
 from services import applications as applications_service
 from services.notifications import enqueue_application_confirmation
+from services.registration import (
+    hash_password_for_registration,
+    set_candidate_password,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -79,15 +89,19 @@ async def apply(
     session: SessionDep,
     redis: RedisDep,
     settings: SettingsDep,
+    scheduler: HashSchedulerDep,
 ) -> ApplicationOut:
     ip = request.client.host if request.client else "unknown"
     email = body.email.lower()
     await _check_apply_rate_limit(
         redis, settings, f"rate:apply:ip:{ip}", f"rate:apply:email:{email}"
     )
-    application, job_title, created = await applications_service.apply(
-        session, job_id, body.name, email, body.resume_url
+    application, job_title, created, candidate_id, existing_password_hash = (
+        await applications_service.apply(session, job_id, body.name, email, body.resume_url)
     )
+    if existing_password_hash is None:
+        hashed = await hash_password_for_registration(scheduler, settings, body.password)
+        await set_candidate_password(session, candidate_id, hashed)
     if not created:
         response.status_code = 200
     else:
@@ -111,6 +125,25 @@ async def application_status(
 ) -> list[ApplicationStatusOut]:
     applications = await applications_service.get_candidate_applications(
         session, email.lower()
+    )
+    return [
+        ApplicationStatusOut(
+            job_id=app.job_id,
+            job_title=app.job.title,
+            status=app.status,
+            updated_at=app.updated_at,
+        )
+        for app in applications
+    ]
+
+
+@router.get("/applications/me", response_model=list[ApplicationStatusOut])
+async def my_applications(
+    candidate: CandidateDep,
+    session: SessionDep,
+) -> list[ApplicationStatusOut]:
+    applications = await applications_service.get_candidate_applications(
+        session, candidate.email
     )
     return [
         ApplicationStatusOut(

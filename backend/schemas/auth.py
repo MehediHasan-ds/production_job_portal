@@ -12,3 +12,16 @@ class RecruiterOut(BaseModel):
     id: int
     email: str
     full_name: str
+
+
+class CandidateLoginRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=128)
+
+
+class CandidateOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    email: str
+    full_name: str

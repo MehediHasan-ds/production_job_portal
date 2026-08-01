@@ -49,6 +49,11 @@ class Settings(BaseSettings):
     login_rate_limit_per_minute: int = 10
     apply_rate_limit_per_hour: int = 10
 
+    # PBKDF2 hash pool per worker: candidate and recruiter login budgets.
+    hash_pool_threads: int = 7
+    hash_pool_candidate_budget: int = 5
+    hash_pool_recruiter_budget: int = 2
+
     # overload guard: shed past this many concurrent in-flight requests per worker
     max_inflight_requests: int = 100
     max_request_body_bytes: int = 1_000_000

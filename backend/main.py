@@ -9,6 +9,7 @@ from sqlalchemy import text
 
 from config import Settings, get_settings
 from core.exceptions import register_exception_handlers
+from core.hashpool import HashScheduler
 from core.logging import new_request_id, setup_logging
 from db.base import create_engine, create_session_factory, init_models
 from routers import auth, candidates, recruiters, review
@@ -61,6 +62,12 @@ async def lifespan(app: FastAPI):
     app.state.engine = engine
     app.state.session_factory = session_factory
     app.state.redis = redis
+    # PBKDF2 hash pool, login-priority over registration.
+    app.state.hash_scheduler = HashScheduler(
+        total_slots=settings.hash_pool_threads,
+        candidate_budget=settings.hash_pool_candidate_budget,
+        recruiter_budget=settings.hash_pool_recruiter_budget,
+    )
     # per-worker in-flight counter for the load shedder middleware
     app.state.inflight = 0
     # assume healthy at boot; the monitor corrects this within one interval
@@ -74,6 +81,7 @@ async def lifespan(app: FastAPI):
     finally:
         monitor_task.cancel()
         await asyncio.gather(monitor_task, return_exceptions=True)
+        await app.state.hash_scheduler.shutdown()
         await redis.aclose()
         await engine.dispose()
         logger.info("stopping application")

@@ -39,6 +39,8 @@ class Candidate(Base):
     email: Mapped[str] = mapped_column(String(320), unique=True)
     full_name: Mapped[str] = mapped_column(String(255))
     resume_url: Mapped[str] = mapped_column(String(1024))
+    # NULL until the registration hash lands; existing hashes are never overwritten.
+    password_hash: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

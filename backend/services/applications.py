@@ -34,7 +34,7 @@ async def apply(
     name: str,
     email: str,
     resume_url: str,
-) -> tuple[Application, str, bool]:
+) -> tuple[Application, str, bool, int, str | None]:
     job = await session.get(Job, job_id)
     if job is None:
         raise NotFoundError("job not found")
@@ -48,9 +48,11 @@ async def apply(
             index_elements=["email"],
             set_={"full_name": name, "resume_url": resume_url},
         )
-        .returning(Candidate.id)
+        .returning(Candidate.id, Candidate.password_hash)
     )
-    candidate_id = (await session.execute(candidate_stmt)).scalar_one()
+    candidate_id, existing_password_hash = (
+        await session.execute(candidate_stmt)
+    ).one()
 
     app_stmt = (
         pg_insert(Application)
@@ -75,7 +77,7 @@ async def apply(
         application = await session.get(Application, app_id)
     if application is None:
         raise NotFoundError("application no longer exists")
-    return application, job.title, created
+    return application, job.title, created, candidate_id, existing_password_hash
 
 
 async def get_candidate_applications(

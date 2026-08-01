@@ -26,6 +26,15 @@ class UnauthorizedError(DomainError):
     code = "unauthorized"
 
 
+class LockedError(DomainError):
+    status_code = 423
+    code = "locked"
+
+    def __init__(self, message: str, retry_after_seconds: int | None = None) -> None:
+        super().__init__(message)
+        self.retry_after_seconds = retry_after_seconds
+
+
 class TooManyRequestsError(DomainError):
     status_code = 429
     code = "rate_limited"
@@ -39,8 +48,9 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(DomainError)
     async def domain_error_handler(request: Request, exc: DomainError) -> JSONResponse:
         headers = {}
-        if isinstance(exc, TooManyRequestsError):
-            headers["Retry-After"] = str(exc.retry_after_seconds)
+        if isinstance(exc, (TooManyRequestsError, LockedError)):
+            if exc.retry_after_seconds is not None:
+                headers["Retry-After"] = str(exc.retry_after_seconds)
         return JSONResponse(
             status_code=exc.status_code,
             content={"code": exc.code, "detail": exc.message},

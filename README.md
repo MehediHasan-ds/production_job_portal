@@ -12,8 +12,8 @@ A lightweight, high-throughput candidate screening platform that manages core re
 
 ### Candidate Experience
 - **Job Discovery:** Browse and view all active, open positions.
-- **Seamless Application:** Apply from an inline form beside the job description — no account needed.
-- **Status Dashboard:** Track application progress via email lookup.
+- **Seamless Application:** Apply from an inline form beside the job description; registering creates an applicant account (password + confirm) so returning candidates can track progress.
+- **Status Dashboard:** Track application progress by email lookup, or log in to the applicant account for the protected dashboard.
 - **Automated Notifications:** Email confirmations on application submission and recruiter status updates.
 
 ## Performance & Capacity Targets
@@ -24,6 +24,10 @@ A lightweight, high-throughput candidate screening platform that manages core re
 | **Peak Throughput** | 300 RPS | Asynchronous worker processing & I/O-bound pipeline |
 | **Database Load** | 50–80 pooled conn. | PgBouncer connection pooling with short-lived transactions |
 | **Cache & Queue** | 0.5–1.0 GB RAM | Redis-backed caching & async background mailer queues |
+
+Worst-case capacity, admission budgets, and CPU/RAM math for bursts (e.g. 50K concurrent applies)
+are specified in **[CAPACITY_DESIGN.md](CAPACITY_DESIGN.md)** — a design for a planned rework
+that replaces the uniform shedder with per-feature admission doormen.
 
 ## Target Infrastructure & Deployment Architecture
 
