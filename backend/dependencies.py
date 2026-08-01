@@ -40,7 +40,11 @@ async def get_current_recruiter(
     raw_id = await redis.get(f"session:{token}")
     if raw_id is None:
         raise UnauthorizedError("session expired")
-    recruiter = await session.get(Recruiter, int(raw_id))
+    try:
+        recruiter_id = int(raw_id)
+    except (TypeError, ValueError):
+        raise UnauthorizedError("session expired") from None
+    recruiter = await session.get(Recruiter, recruiter_id)
     if recruiter is None:
         raise UnauthorizedError("not authenticated")
     return recruiter

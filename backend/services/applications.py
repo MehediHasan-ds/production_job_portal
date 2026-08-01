@@ -73,6 +73,8 @@ async def apply(
         )
     else:
         application = await session.get(Application, app_id)
+    if application is None:
+        raise NotFoundError("application no longer exists")
     return application, job.title, created
 
 

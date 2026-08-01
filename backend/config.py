@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     mailer_send_attempts: int = 3
     mailer_max_deliveries: int = 5
     mailer_retry_backoff_seconds: float = 1.0
+    mailer_pool_get_timeout_seconds: float = 5.0
 
     session_cookie_name: str = "session"
     session_ttl_seconds: int = 43200

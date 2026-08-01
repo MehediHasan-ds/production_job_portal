@@ -30,13 +30,21 @@ class TooManyRequestsError(DomainError):
     status_code = 429
     code = "rate_limited"
 
+    def __init__(self, message: str, retry_after_seconds: int = 60) -> None:
+        super().__init__(message)
+        self.retry_after_seconds = retry_after_seconds
+
 
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(DomainError)
     async def domain_error_handler(request: Request, exc: DomainError) -> JSONResponse:
+        headers = {}
+        if isinstance(exc, TooManyRequestsError):
+            headers["Retry-After"] = str(exc.retry_after_seconds)
         return JSONResponse(
             status_code=exc.status_code,
             content={"code": exc.code, "detail": exc.message},
+            headers=headers,
         )
 
     @app.exception_handler(Exception)

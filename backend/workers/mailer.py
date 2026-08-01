@@ -59,7 +59,12 @@ async def deliver(
         logger.warning("skipping email to %s: smtp not configured", payload["to"])
         return
     for attempt in range(1, settings.mailer_send_attempts + 1):
-        client = await pool.get()
+        try:
+            client = await asyncio.wait_for(
+                pool.get(), settings.mailer_pool_get_timeout_seconds
+            )
+        except asyncio.TimeoutError:
+            raise MailerError("smtp pool exhausted") from None
         try:
             await send_one(client, settings, payload)
             pool.put_nowait(client)
@@ -112,7 +117,12 @@ async def dispatch(
 
 
 async def run(settings: Settings) -> None:
-    redis = aioredis.from_url(settings.redis_url, decode_responses=True)
+    redis = aioredis.from_url(
+        settings.redis_url,
+        decode_responses=True,
+        socket_connect_timeout=settings.redis_socket_connect_timeout_seconds,
+        socket_timeout=settings.redis_socket_timeout_seconds,
+    )
     pool: asyncio.Queue[SMTP] = asyncio.Queue(maxsize=settings.mailer_concurrency)
 
     if settings.smtp_user and settings.smtp_password and settings.email_from:

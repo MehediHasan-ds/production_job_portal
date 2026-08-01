@@ -25,7 +25,9 @@ async def _check_apply_rate_limit(
         if count == 1:
             await redis.expire(key, 3600)
         if count > settings.apply_rate_limit_per_hour:
-            raise TooManyRequestsError("too many applications, try again later")
+            raise TooManyRequestsError(
+                "too many applications, try again later", retry_after_seconds=3600
+            )
 
 
 @router.get("/jobs", response_model=JobListPublicOut)
