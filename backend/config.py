@@ -76,8 +76,15 @@ class Settings(BaseSettings):
     # how often the background dependency monitor re-checks DB/Redis health
     dependency_health_interval_seconds: float = 5.0
     # above this many queued emails the producer stops enqueuing (drops counted)
-    email_queue_max_depth: int = 10000
+    email_queue_max_depth: int = 60000
     email_dropped_counter_name: str = "mailer:dropped"
+
+    # deferred registration hashing queue consumed by a per-worker background loop
+    registration_queue_name: str = "registration:queue"
+    registration_queue_max_depth: int = 60000
+    registration_dropped_counter_name: str = "registration:dropped"
+    registration_queue_block_seconds: int = 5
+    registration_max_attempts: int = 5
 
 
 @lru_cache

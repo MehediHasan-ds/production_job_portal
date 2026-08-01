@@ -8,7 +8,6 @@ from config import Settings
 from core.exceptions import TooManyRequestsError
 from dependencies import (
     CandidateDep,
-    HashSchedulerDep,
     RedisDep,
     SessionDep,
     SettingsDep,
@@ -21,10 +20,7 @@ from schemas.applications import (
 from schemas.jobs import JobListPublicOut
 from services import applications as applications_service
 from services.notifications import enqueue_application_confirmation
-from services.registration import (
-    hash_password_for_registration,
-    set_candidate_password,
-)
+from services.registration import enqueue_registration
 
 logger = logging.getLogger(__name__)
 
@@ -89,7 +85,6 @@ async def apply(
     session: SessionDep,
     redis: RedisDep,
     settings: SettingsDep,
-    scheduler: HashSchedulerDep,
 ) -> ApplicationOut:
     ip = request.client.host if request.client else "unknown"
     email = body.email.lower()
@@ -100,8 +95,9 @@ async def apply(
         await applications_service.apply(session, job_id, body.name, email, body.resume_url)
     )
     if existing_password_hash is None:
-        hashed = await hash_password_for_registration(scheduler, settings, body.password)
-        await set_candidate_password(session, candidate_id, hashed)
+        # Password hashing is deferred: the apply returns before the 100ms hash
+        # runs. The candidate is not login-enabled until it lands (see auth.py).
+        await enqueue_registration(redis, settings, email, body.password)
     if not created:
         response.status_code = 200
     else:

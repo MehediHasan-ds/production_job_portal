@@ -14,8 +14,17 @@ from core.hashpool import HashScheduler
 from core.logging import new_request_id, setup_logging
 from db.base import create_engine, create_session_factory, init_models
 from routers import auth, candidates, recruiters, review
+from services.registration import run_registration_worker
 
 logger = logging.getLogger(__name__)
+
+
+def _log_task_failure(task: asyncio.Task) -> None:
+    if task.cancelled():
+        return
+    exc = task.exception()
+    if exc is not None:
+        logger.error("background worker crashed", exc_info=exc)
 
 
 async def dependency_monitor(app: FastAPI, settings: Settings) -> None:
@@ -103,11 +112,19 @@ async def lifespan(app: FastAPI):
 
     logger.info("starting application env=%s", settings.app_env)
     monitor_task = asyncio.create_task(dependency_monitor(app, settings))
+    monitor_task.add_done_callback(_log_task_failure)
+    registration_task = asyncio.create_task(
+        run_registration_worker(
+            redis, app.state.hash_scheduler, settings, session_factory
+        )
+    )
+    registration_task.add_done_callback(_log_task_failure)
     try:
         yield
     finally:
         monitor_task.cancel()
-        await asyncio.gather(monitor_task, return_exceptions=True)
+        registration_task.cancel()
+        await asyncio.gather(monitor_task, registration_task, return_exceptions=True)
         await app.state.hash_scheduler.shutdown()
         await redis.aclose()
         await engine.dispose()

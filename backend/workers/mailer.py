@@ -7,6 +7,7 @@ from email.message import EmailMessage
 
 import redis.asyncio as aioredis
 from aiosmtplib import SMTP
+from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from config import Settings, get_settings
 
@@ -148,13 +149,18 @@ async def run(settings: Settings) -> None:
 
     try:
         while True:
-            raw = await redis.blmove(
-                settings.email_queue_name,
-                settings.email_processing_queue_name,
-                timeout=settings.email_queue_block_seconds,
-                src="RIGHT",
-                dest="RIGHT",
-            )
+            try:
+                raw = await redis.blmove(
+                    settings.email_queue_name,
+                    settings.email_processing_queue_name,
+                    timeout=settings.email_queue_block_seconds,
+                    src="RIGHT",
+                    dest="RIGHT",
+                )
+            except RedisTimeoutError:
+                # Idle block hit the socket timeout; treat as an idle tick.
+                # The client reconnects on read timeout, so the loop stays healthy.
+                raw = None
             if raw is None:
                 # Queue idle tick; report depth so a backlog is visible.
                 now = time.monotonic()
