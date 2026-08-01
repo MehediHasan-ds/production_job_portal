@@ -54,11 +54,25 @@ class Settings(BaseSettings):
     hash_pool_candidate_budget: int = 5
     hash_pool_recruiter_budget: int = 2
 
-    # overload guard: shed past this many concurrent in-flight requests per worker
-    max_inflight_requests: int = 100
     max_request_body_bytes: int = 1_000_000
     # how long the load shedder tells clients to wait before retrying
     load_shed_retry_after_seconds: int = 5
+    # per-feature admission doormen (per worker): inside budget, queue slots,
+    # and drain-matched queue TTL. Global budgets are split across 8 workers.
+    admission_apply_inside: int = 400
+    admission_apply_queue: int = 600
+    admission_status_inside: int = 100
+    admission_status_queue: int = 100
+    admission_crud_inside: int = 5
+    admission_crud_queue: int = 12
+    admission_login_inside: int = 7
+    admission_login_queue: int = 250
+    admission_browse_inside: int = 112
+    admission_browse_queue: int = 0
+    # apply/status/CRUD drain fast (~3s); login is hash-bound (~56/s) so its
+    # queue waits longer before the tail times out
+    admission_queue_ttl_seconds: int = 3
+    admission_login_queue_ttl_seconds: int = 40
     # how often the background dependency monitor re-checks DB/Redis health
     dependency_health_interval_seconds: float = 5.0
     # above this many queued emails the producer stops enqueuing (drops counted)

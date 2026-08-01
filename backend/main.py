@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from config import Settings, get_settings
+from core.admission import Doorman
 from core.exceptions import register_exception_handlers
 from core.hashpool import HashScheduler
 from core.logging import new_request_id, setup_logging
@@ -68,8 +69,34 @@ async def lifespan(app: FastAPI):
         candidate_budget=settings.hash_pool_candidate_budget,
         recruiter_budget=settings.hash_pool_recruiter_budget,
     )
-    # per-worker in-flight counter for the load shedder middleware
-    app.state.inflight = 0
+    # per-feature admission doormen for the load shedder middleware
+    app.state.doormen = {
+        "apply": Doorman(
+            settings.admission_apply_inside,
+            settings.admission_apply_queue,
+            settings.admission_queue_ttl_seconds,
+        ),
+        "status": Doorman(
+            settings.admission_status_inside,
+            settings.admission_status_queue,
+            settings.admission_queue_ttl_seconds,
+        ),
+        "crud": Doorman(
+            settings.admission_crud_inside,
+            settings.admission_crud_queue,
+            settings.admission_queue_ttl_seconds,
+        ),
+        "login": Doorman(
+            settings.admission_login_inside,
+            settings.admission_login_queue,
+            settings.admission_login_queue_ttl_seconds,
+        ),
+        "browse": Doorman(
+            settings.admission_browse_inside,
+            settings.admission_browse_queue,
+            0,
+        ),
+    }
     # assume healthy at boot; the monitor corrects this within one interval
     app.state.db_healthy = True
     app.state.redis_healthy = True
@@ -87,6 +114,18 @@ async def lifespan(app: FastAPI):
         logger.info("stopping application")
 
 
+def feature_for(path: str, method: str) -> str:
+    if method == "GET" and path == "/jobs":
+        return "browse"
+    if method == "POST" and path.startswith("/jobs/") and path.endswith("/apply"):
+        return "apply"
+    if path.startswith("/applications"):
+        return "status"
+    if path in ("/auth/login", "/auth/candidate/login"):
+        return "login"
+    return "crud"
+
+
 def create_app() -> FastAPI:
     setup_logging()
     app = FastAPI(title="Candidate Screening Platform", lifespan=lifespan)
@@ -97,7 +136,7 @@ def create_app() -> FastAPI:
     app.include_router(review.router)
 
     @app.middleware("http")
-    async def overload_guard(request: Request, call_next):
+    async def admission_guard(request: Request, call_next):
         rid = new_request_id()
         settings = get_settings()
         # Shed work before it can queue on a DB/Redis connection. Never shed the
@@ -114,18 +153,6 @@ def create_app() -> FastAPI:
                     },
                     headers={"X-Request-ID": rid},
                 )
-            if app.state.inflight >= settings.max_inflight_requests:
-                return JSONResponse(
-                    status_code=503,
-                    content={
-                        "code": "overloaded",
-                        "detail": "server is overloaded, retry later",
-                    },
-                    headers={
-                        "Retry-After": str(settings.load_shed_retry_after_seconds),
-                        "X-Request-ID": rid,
-                    },
-                )
             if not app.state.db_healthy:
                 # Shed before requests queue on a down database: a 503 in
                 # milliseconds beats a 5s connect timeout per worker.
@@ -140,12 +167,24 @@ def create_app() -> FastAPI:
                         "X-Request-ID": rid,
                     },
                 )
-            app.state.inflight += 1
+            doorman = app.state.doormen[feature_for(request.url.path, request.method)]
+            if not await doorman.admit():
+                return JSONResponse(
+                    status_code=503,
+                    content={
+                        "code": "overloaded",
+                        "detail": "server is overloaded, retry later",
+                    },
+                    headers={
+                        "Retry-After": str(settings.load_shed_retry_after_seconds),
+                        "X-Request-ID": rid,
+                    },
+                )
         try:
             response = await call_next(request)
         finally:
             if shed:
-                app.state.inflight -= 1
+                doorman.release()
         response.headers["X-Request-ID"] = rid
         return response
 
