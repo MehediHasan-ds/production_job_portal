@@ -1,0 +1,35 @@
+from functools import lru_cache
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    app_env: str = "development"
+    app_host: str = "0.0.0.0"
+    app_port: int = 8000
+
+    database_url: str = Field(
+        default="postgresql+asyncpg://postgres:postgres@localhost:5432/jobportal"
+    )
+    db_pool_size: int = 20
+    db_max_overflow: int = 60
+
+    redis_url: str = "redis://localhost:6379/0"
+    jobs_cache_ttl_seconds: int = 60
+
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    email_from: str = ""
+
+    email_queue_name: str = "mailer:queue"
+    email_queue_block_seconds: int = 5
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
