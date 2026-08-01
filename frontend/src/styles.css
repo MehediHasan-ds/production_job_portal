@@ -1,0 +1,348 @@
+:root {
+  --black: #000000;
+  --white: #ffffff;
+  --red: #ff0000;
+  --green: #008000;
+  --yellow: #ffd700;
+  --maroon: #800000;
+  --magenta: #ff00ff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--black);
+  background: var(--white);
+  line-height: 1.5;
+}
+
+a {
+  color: var(--maroon);
+}
+
+a:focus,
+button:focus,
+input:focus,
+textarea:focus,
+select:focus {
+  outline: 2px solid var(--magenta);
+  outline-offset: 1px;
+}
+
+/* palette utilities */
+.c-black { color: var(--black); }
+.c-white { color: var(--white); }
+.c-red { color: var(--red); }
+.c-green { color: var(--green); }
+.c-yellow { color: var(--yellow); }
+.c-maroon { color: var(--maroon); }
+.c-magenta { color: var(--magenta); }
+
+.bg-black { background-color: var(--black); }
+.bg-white { background-color: var(--white); }
+.bg-red { background-color: var(--red); }
+.bg-green { background-color: var(--green); }
+.bg-yellow { background-color: var(--yellow); }
+.bg-maroon { background-color: var(--maroon); }
+.bg-magenta { background-color: var(--magenta); }
+
+.border-black { border-color: var(--black); }
+.border-red { border-color: var(--red); }
+.border-green { border-color: var(--green); }
+.border-yellow { border-color: var(--yellow); }
+.border-maroon { border-color: var(--maroon); }
+.border-magenta { border-color: var(--magenta); }
+
+/* layout */
+.container {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+.section {
+  padding: 1.25rem 0;
+}
+
+.grid {
+  display: grid;
+  gap: 1rem;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+}
+
+@media (min-width: 820px) {
+  .grid-2 {
+    grid-template-columns: 1.4fr 1fr;
+  }
+}
+
+/* cards */
+.card {
+  border: 1px solid var(--black);
+  border-radius: 4px;
+  padding: 1rem;
+  background: var(--white);
+}
+
+.card + .card {
+  margin-top: 1rem;
+}
+
+/* header */
+.app-header {
+  background: var(--black);
+  color: var(--white);
+  border-bottom: 4px solid var(--magenta);
+}
+
+.app-header .container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+.brand {
+  font-weight: 700;
+  font-size: 1.15rem;
+  color: var(--white);
+  text-decoration: none;
+  letter-spacing: 0.02em;
+}
+
+.brand-accent {
+  color: var(--yellow);
+}
+
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.nav-links a {
+  color: var(--white);
+  text-decoration: none;
+}
+
+.nav-links a:hover {
+  text-decoration: underline;
+  color: var(--yellow);
+}
+
+/* buttons */
+.button {
+  display: inline-block;
+  border: 1px solid var(--black);
+  border-radius: 4px;
+  padding: 0.5rem 1rem;
+  font-size: 0.95rem;
+  cursor: pointer;
+  text-decoration: none;
+  background: var(--white);
+  color: var(--black);
+}
+
+.button:hover {
+  filter: brightness(0.95);
+}
+
+.button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.button-primary {
+  background: var(--black);
+  color: var(--white);
+}
+
+.button-accent {
+  background: var(--green);
+  border-color: var(--green);
+  color: var(--white);
+}
+
+.button-danger {
+  background: var(--red);
+  border-color: var(--red);
+  color: var(--white);
+}
+
+.button-warn {
+  background: var(--maroon);
+  border-color: var(--maroon);
+  color: var(--white);
+}
+
+/* forms */
+.field {
+  margin-bottom: 0.9rem;
+}
+
+.field label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+.input,
+.textarea,
+.select {
+  width: 100%;
+  border: 1px solid var(--black);
+  border-radius: 4px;
+  padding: 0.5rem 0.6rem;
+  font-size: 0.95rem;
+  font-family: inherit;
+  background: var(--white);
+  color: var(--black);
+}
+
+.textarea {
+  min-height: 90px;
+  resize: vertical;
+}
+
+.hint {
+  font-size: 0.82rem;
+  color: var(--maroon);
+  margin-top: 0.2rem;
+}
+
+/* status */
+.status-pill {
+  display: inline-block;
+  border: 1px solid var(--black);
+  border-radius: 999px;
+  padding: 0.1rem 0.65rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.status-submitted { background: var(--yellow); color: var(--black); }
+.status-reviewing { background: var(--magenta); color: var(--white); }
+.status-interview { background: var(--green); color: var(--white); }
+.status-offer { background: var(--maroon); color: var(--white); }
+.status-rejected { background: var(--red); color: var(--white); }
+
+/* messages */
+.message {
+  border: 1px solid var(--black);
+  border-radius: 4px;
+  padding: 0.65rem 0.85rem;
+  margin: 0.75rem 0;
+  font-size: 0.92rem;
+}
+
+.message-error {
+  border-color: var(--red);
+  color: var(--red);
+  background: var(--white);
+}
+
+.message-success {
+  border-color: var(--green);
+  color: var(--green);
+  background: var(--white);
+}
+
+.message-info {
+  border-color: var(--yellow);
+  color: var(--black);
+  background: var(--yellow);
+}
+
+/* job list */
+.job-row {
+  display: block;
+  text-decoration: none;
+  color: var(--black);
+}
+
+.job-row:hover {
+  border-color: var(--maroon);
+}
+
+.job-row h3 {
+  margin: 0 0 0.3rem;
+  color: var(--black);
+}
+
+.job-meta {
+  font-size: 0.85rem;
+  color: var(--maroon);
+  margin-bottom: 0.5rem;
+}
+
+.job-desc {
+  white-space: pre-line;
+  overflow-wrap: break-word;
+  margin: 0;
+}
+
+.muted {
+  color: var(--maroon);
+}
+
+.actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.text-center {
+  text-align: center;
+}
+
+.mt-1 { margin-top: 0.5rem; }
+.mt-2 { margin-top: 1rem; }
+.mt-3 { margin-top: 1.5rem; }
+.mb-1 { margin-bottom: 0.5rem; }
+
+hr.divider {
+  border: none;
+  border-top: 1px solid var(--black);
+  margin: 1rem 0;
+}
+
+.spinner {
+  display: inline-block;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 2px solid var(--maroon);
+  border-top-color: var(--black);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  vertical-align: middle;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
