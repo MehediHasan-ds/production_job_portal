@@ -12,12 +12,16 @@ class Settings(BaseSettings):
     app_port: int = 8000
 
     database_url: str = Field(
-        default="postgresql+asyncpg://postgres:postgres@localhost:5432/jobportal"
+        default="postgresql+asyncpg://postgres:root@localhost:5432/jobportal"
     )
-    db_pool_size: int = 20
-    db_max_overflow: int = 60
+    # Per-worker pool sized to in-flight work; PgBouncer bounds the real 50-80 conns
+    db_pool_size: int = 10
+    db_max_overflow: int = 20
+    db_connect_timeout_seconds: int = 5
 
     redis_url: str = "redis://localhost:6379/0"
+    redis_socket_connect_timeout_seconds: int = 5
+    redis_socket_timeout_seconds: int = 5
     jobs_cache_ttl_seconds: int = 60
 
     smtp_host: str = "smtp.gmail.com"

@@ -5,15 +5,16 @@ A lightweight, high-throughput candidate screening platform that manages core re
 ## Core Feature Scope
 
 ### Recruiter Portal
+- **Secure Login:** Recruiters sign in with a session cookie; management features are never public.
 - **Job Lifecycle Management:** Create, view, edit, and close job postings.
 - **Application Review:** Review candidate profiles, resumes, and submissions.
 - **Status Tracking:** Update application statuses across the hiring pipeline.
 
 ### Candidate Experience
 - **Job Discovery:** Browse and view all active, open positions.
-- **Seamless Application:** Apply to jobs and submit resume URLs.
-- **Status Dashboard:** Track real-time progress of submitted applications.
-- **Automated Notifications:** Instant email confirmations on application submission and recruiter status updates.
+- **Seamless Application:** Apply from an inline form beside the job description — no account needed.
+- **Status Dashboard:** Track application progress via email lookup.
+- **Automated Notifications:** Email confirmations on application submission and recruiter status updates.
 
 ## Performance & Capacity Targets
 
@@ -35,7 +36,7 @@ A lightweight, high-throughput candidate screening platform that manages core re
 ## Development & Deployment Stack
 
 - **Backend:** FastAPI
-- **Frontend:** ReactJS
+- **Frontend:** ReactJS (responsive; black/white/red/green/yellow/maroon/magenta palette)
 - **Database:** PostgreSQL
 - **Email Provider:** Gmail with app password
 - **Package Manager:** UV
