@@ -29,9 +29,16 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     email_from: str = ""
+    smtp_timeout_seconds: float = 30
 
     email_queue_name: str = "mailer:queue"
+    email_processing_queue_name: str = "mailer:processing"
     email_queue_block_seconds: int = 5
+    mailer_concurrency: int = 3
+    mailer_max_inflight: int = 10
+    mailer_send_attempts: int = 3
+    mailer_max_deliveries: int = 5
+    mailer_retry_backoff_seconds: float = 1.0
 
 
 @lru_cache
