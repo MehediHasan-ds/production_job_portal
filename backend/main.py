@@ -10,7 +10,7 @@ from config import get_settings
 from core.exceptions import register_exception_handlers
 from core.logging import new_request_id, setup_logging
 from db.base import create_engine, create_session_factory, init_models
-from routers import auth, candidates, recruiters
+from routers import auth, candidates, recruiters, review
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +50,7 @@ def create_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(candidates.router)
     app.include_router(recruiters.router)
+    app.include_router(review.router)
 
     @app.middleware("http")
     async def overload_guard(request: Request, call_next):
