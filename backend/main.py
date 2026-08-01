@@ -10,6 +10,7 @@ from config import get_settings
 from core.exceptions import register_exception_handlers
 from core.logging import new_request_id, setup_logging
 from db.base import create_engine, create_session_factory, init_models
+from routers import auth, recruiters
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +45,8 @@ def create_app() -> FastAPI:
     setup_logging()
     app = FastAPI(title="Candidate Screening Platform", lifespan=lifespan)
     register_exception_handlers(app)
+    app.include_router(auth.router)
+    app.include_router(recruiters.router)
 
     @app.middleware("http")
     async def request_context(request: Request, call_next):

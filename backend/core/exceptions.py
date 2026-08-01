@@ -26,6 +26,11 @@ class UnauthorizedError(DomainError):
     code = "unauthorized"
 
 
+class TooManyRequestsError(DomainError):
+    status_code = 429
+    code = "rate_limited"
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(DomainError)
     async def domain_error_handler(request: Request, exc: DomainError) -> JSONResponse:

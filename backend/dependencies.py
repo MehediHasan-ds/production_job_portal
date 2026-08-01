@@ -5,6 +5,8 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import Settings, get_settings
+from core.exceptions import UnauthorizedError
+from db.models import Recruiter
 
 
 def get_session_factory(request: Request):
@@ -18,9 +20,33 @@ def get_redis(request: Request) -> Redis:
 async def get_session(request: Request) -> AsyncSession:
     factory = request.app.state.session_factory
     async with factory() as session:
-        yield session
+        try:
+            yield session
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
+
+
+async def get_current_recruiter(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    redis: Annotated[Redis, Depends(get_redis)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> Recruiter:
+    token = request.cookies.get(settings.session_cookie_name)
+    if not token:
+        raise UnauthorizedError("not authenticated")
+    raw_id = await redis.get(f"session:{token}")
+    if raw_id is None:
+        raise UnauthorizedError("session expired")
+    recruiter = await session.get(Recruiter, int(raw_id))
+    if recruiter is None:
+        raise UnauthorizedError("not authenticated")
+    return recruiter
 
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 RedisDep = Annotated[Redis, Depends(get_redis)]
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
+RecruiterDep = Annotated[Recruiter, Depends(get_current_recruiter)]
