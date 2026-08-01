@@ -3,7 +3,7 @@ import logging
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import EmailStr
 
-from cache import get_jobs_page, set_jobs_page
+from cache import get_jobs_page, jobs_page_lock, set_jobs_page
 from config import Settings
 from core.exceptions import TooManyRequestsError
 from dependencies import RedisDep, SessionDep, SettingsDep
@@ -50,14 +50,23 @@ async def list_jobs(
         logger.warning("jobs cache read failed; serving from db", exc_info=True)
     if cached is not None:
         return JobListPublicOut.model_validate_json(cached)
-    items, next_cursor = await applications_service.list_open_jobs(
-        session, limit, cursor
-    )
-    page = JobListPublicOut(items=items, next_cursor=next_cursor)
-    try:
-        await set_jobs_page(redis, cache_key, page.model_dump_json(), settings.jobs_cache_ttl_seconds)
-    except Exception:
-        logger.warning("jobs cache write failed; response served without caching", exc_info=True)
+    # Single-flight: only one coroutine per page fetches from the DB on a miss;
+    # the rest re-check the cache after it lands.
+    async with jobs_page_lock(cache_key):
+        try:
+            cached = await get_jobs_page(redis, cache_key)
+        except Exception:
+            cached = None
+        if cached is not None:
+            return JobListPublicOut.model_validate_json(cached)
+        items, next_cursor = await applications_service.list_open_jobs(
+            session, limit, cursor
+        )
+        page = JobListPublicOut(items=items, next_cursor=next_cursor)
+        try:
+            await set_jobs_page(redis, cache_key, page.model_dump_json(), settings.jobs_cache_ttl_seconds)
+        except Exception:
+            logger.warning("jobs cache write failed; response served without caching", exc_info=True)
     return page
 
 

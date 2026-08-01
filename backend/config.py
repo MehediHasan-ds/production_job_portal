@@ -54,6 +54,11 @@ class Settings(BaseSettings):
     max_request_body_bytes: int = 1_000_000
     # how long the load shedder tells clients to wait before retrying
     load_shed_retry_after_seconds: int = 5
+    # how often the background dependency monitor re-checks DB/Redis health
+    dependency_health_interval_seconds: float = 5.0
+    # above this many queued emails the producer stops enqueuing (drops counted)
+    email_queue_max_depth: int = 10000
+    email_dropped_counter_name: str = "mailer:dropped"
 
 
 @lru_cache

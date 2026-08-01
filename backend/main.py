@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -6,13 +7,41 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from config import get_settings
+from config import Settings, get_settings
 from core.exceptions import register_exception_handlers
 from core.logging import new_request_id, setup_logging
 from db.base import create_engine, create_session_factory, init_models
 from routers import auth, candidates, recruiters, review
 
 logger = logging.getLogger(__name__)
+
+
+async def dependency_monitor(app: FastAPI, settings: Settings) -> None:
+    # Background health state so the shedder can reject requests fast when a
+    # dependency is down instead of letting every request burn a connect timeout.
+    last_db: bool | None = None
+    last_redis: bool | None = None
+    while True:
+        await asyncio.sleep(settings.dependency_health_interval_seconds)
+        db_ok = True
+        try:
+            async with app.state.session_factory() as session:
+                await session.execute(text("SELECT 1"))
+        except Exception:
+            db_ok = False
+        if db_ok != last_db:
+            logger.warning("database health changed to %s", db_ok)
+            last_db = db_ok
+        app.state.db_healthy = db_ok
+        redis_ok = True
+        try:
+            await app.state.redis.ping()
+        except Exception:
+            redis_ok = False
+        if redis_ok != last_redis:
+            logger.warning("redis health changed to %s", redis_ok)
+            last_redis = redis_ok
+        app.state.redis_healthy = redis_ok
 
 
 @asynccontextmanager
@@ -34,13 +63,20 @@ async def lifespan(app: FastAPI):
     app.state.redis = redis
     # per-worker in-flight counter for the load shedder middleware
     app.state.inflight = 0
+    # assume healthy at boot; the monitor corrects this within one interval
+    app.state.db_healthy = True
+    app.state.redis_healthy = True
 
     logger.info("starting application env=%s", settings.app_env)
-    yield
-
-    await redis.aclose()
-    await engine.dispose()
-    logger.info("stopping application")
+    monitor_task = asyncio.create_task(dependency_monitor(app, settings))
+    try:
+        yield
+    finally:
+        monitor_task.cancel()
+        await asyncio.gather(monitor_task, return_exceptions=True)
+        await redis.aclose()
+        await engine.dispose()
+        logger.info("stopping application")
 
 
 def create_app() -> FastAPI:
@@ -76,6 +112,20 @@ def create_app() -> FastAPI:
                     content={
                         "code": "overloaded",
                         "detail": "server is overloaded, retry later",
+                    },
+                    headers={
+                        "Retry-After": str(settings.load_shed_retry_after_seconds),
+                        "X-Request-ID": rid,
+                    },
+                )
+            if not app.state.db_healthy:
+                # Shed before requests queue on a down database: a 503 in
+                # milliseconds beats a 5s connect timeout per worker.
+                return JSONResponse(
+                    status_code=503,
+                    content={
+                        "code": "dependency_unavailable",
+                        "detail": "database unavailable, retry later",
                     },
                     headers={
                         "Retry-After": str(settings.load_shed_retry_after_seconds),

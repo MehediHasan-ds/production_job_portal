@@ -1,3 +1,4 @@
+import asyncio
 import random
 
 import redis.asyncio as aioredis
@@ -5,6 +6,21 @@ import redis.asyncio as aioredis
 
 def jobs_cache_key(cursor: str) -> str:
     return f"jobs:list:{cursor}"
+
+
+# Per-process lock per cache key so concurrent misses (cold cache, Redis
+# recovery) coalesce into one DB fetch instead of a stampede. Bounded by the
+# number of distinct page cursors, which is small.
+_jobs_page_locks: dict[str, asyncio.Lock] = {}
+
+
+def jobs_page_lock(cursor: str) -> asyncio.Lock:
+    key = jobs_cache_key(cursor)
+    lock = _jobs_page_locks.get(key)
+    if lock is None:
+        lock = asyncio.Lock()
+        _jobs_page_locks[key] = lock
+    return lock
 
 
 async def get_jobs_page(redis: aioredis.Redis, cursor: str) -> str | None:

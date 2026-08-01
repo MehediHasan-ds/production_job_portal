@@ -11,9 +11,17 @@ async def enqueue_email(
     to_email: str,
     subject: str,
     body: str,
-) -> None:
+) -> bool:
+    # Bounded queue: if the mailer is behind, defer/drop new notifications
+    # (counted) instead of growing Redis without limit. Applications are never
+    # dropped — only their best-effort email.
+    depth = await redis.llen(settings.email_queue_name)
+    if depth >= settings.email_queue_max_depth:
+        await redis.incr(settings.email_dropped_counter_name)
+        return False
     payload = json.dumps({"to": to_email, "subject": subject, "body": body})
     await redis.lpush(settings.email_queue_name, payload)
+    return True
 
 
 async def enqueue_application_confirmation(

@@ -163,11 +163,15 @@ async def run(settings: Settings) -> None:
                     processing = await redis.llen(
                         settings.email_processing_queue_name
                     )
+                    dropped = await redis.get(
+                        settings.email_dropped_counter_name
+                    )
                     logger.info(
-                        "mailer queue depth queued=%d processing=%d in_flight=%d",
+                        "mailer queue depth queued=%d processing=%d in_flight=%d dropped=%s",
                         queued,
                         processing,
                         len(tasks),
+                        dropped or 0,
                     )
                     last_log = now
                 continue
