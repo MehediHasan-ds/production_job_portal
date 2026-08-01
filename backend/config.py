@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     session_ttl_seconds: int = 43200
     password_hash_iterations: int = 600_000
     login_rate_limit_per_minute: int = 10
+    apply_rate_limit_per_hour: int = 10
 
 
 @lru_cache
