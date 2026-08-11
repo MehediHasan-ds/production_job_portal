@@ -1,5 +1,9 @@
 import argparse
 import asyncio
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sqlalchemy import select
 
@@ -7,6 +11,7 @@ from config import get_settings
 from core.security import hash_password
 from db.base import create_engine, create_session_factory
 from db.models import Recruiter
+
 
 
 async def main(email: str, password: str, full_name: str) -> None:

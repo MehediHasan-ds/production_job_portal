@@ -1,5 +1,7 @@
 # Candidate Screening Platform
 
+[![Demo video](https://img.shields.io/badge/Watch-Demo%20Video-maroon)](https://drive.google.com/file/d/17tiMv6aQLeiyjxDNC2snEHTWAvVnLYtR/view?usp=sharing)
+
 A lightweight, high-throughput candidate screening platform that manages core recruitment workflows for up to **20,000 active users**, handling traffic peaks up to **300 RPS** under low-latency, I/O-optimized hardware constraints.
 
 ## Core Feature Scope
@@ -55,6 +57,62 @@ Worst-case capacity, admission budgets, and CPU/RAM math for bursts (e.g. 50K co
 - PostgreSQL and Redis reachable from the settings in `backend/.env`.
 - Backend dependencies installed into `backend/.venv` (Python 3.12, managed with `uv`).
 - Frontend dependencies installed into `frontend/node_modules` (`npm install`).
+
+### Environment Setup (`backend/.env`)
+
+The backend reads its configuration from `backend/.env` (pydantic-settings). The file is
+git-ignored and must be created on each machine — never commit real credentials.
+
+1. Create the file:
+
+   ```
+   cd backend
+   notepad .env
+   ```
+
+2. Fill in the required values (everything else has a safe default in `backend/config.py`):
+
+   | Variable | Required | Example | Purpose |
+   | --- | --- | --- | --- |
+   | `DATABASE_URL` | Yes | `postgresql+asyncpg://postgres:password@localhost:5432/jobportal` | PostgreSQL DSN (`user:password@host:port/database`) |
+   | `REDIS_URL` | Yes | `redis://localhost:6379/0` | Redis DSN |
+   | `SMTP_USER` | For email | `meh324@gmail.com` | Gmail address that sends mail |
+   | `SMTP_PASSWORD` | For email | 16-character app password | Gmail **app password** (below) |
+   | `EMAIL_FROM` | For email | `mehehasa324@gmail.com` | From-address on outgoing mail |
+   | `APP_ENV` | No | `development` | `production` turns on security headers + SPA serving |
+
+3. Gmail app password (needed for SMTP):
+
+   - Enable **2-Step Verification** on the Google account.
+   - Google Account → Security → 2-Step Verification → **App passwords** → create one for "Mail".
+   - Paste the 16-character code into `SMTP_PASSWORD`. It is **not** your login password.
+
+4. A complete starting file:
+
+   ```
+   APP_ENV=development
+   APP_HOST=0.0.0.0
+   APP_PORT=8000
+
+   DATABASE_URL=postgresql+asyncpg://postgres:password@localhost:5432/jobportal
+   REDIS_URL=redis://localhost:6379/0
+
+   SMTP_HOST=smtp.gmail.com
+   SMTP_PORT=587
+   SMTP_USER=your-address@gmail.com
+   SMTP_PASSWORD=your-16-char-app-password
+   EMAIL_FROM=your-address@gmail.com
+   ```
+
+   Any setting in `backend/config.py` (hash cost, admission budgets, queue caps, pool sizes)
+   can be overridden here under its `UPPER_SNAKE` name.
+
+5. Create the admin recruiter (reads the same file):
+
+   ```
+   cd backend
+   .venv\Scripts\python scripts\create_recruiter.py --email recruiter@example.com --password "yourpass" --full-name "Your Name"
+   ```
 
 ### Development (two processes)
 

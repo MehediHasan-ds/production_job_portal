@@ -177,16 +177,20 @@ export default function ReviewBoard() {
         setItems((prev) => prev.filter((x) => x.public_id !== updated.public_id))
         setTotal((t) => Math.max(0, t - 1))
         setExpandedId((cur) => (cur === item.public_id ? null : cur))
+        setDrafts((prev) => {
+          const next = { ...prev }
+          delete next[item.public_id]
+          return next
+        })
       } else {
         setItems((prev) =>
           prev.map((x) => (x.public_id === updated.public_id ? updated : x)),
         )
+        setDrafts((prev) => ({
+          ...prev,
+          [item.public_id]: { status: updated.status, notes: updated.notes ?? '' },
+        }))
       }
-      setDrafts((prev) => {
-        const next = { ...prev }
-        delete next[item.public_id]
-        return next
-      })
     } catch (err) {
       setError(errorText(err))
     } finally {
