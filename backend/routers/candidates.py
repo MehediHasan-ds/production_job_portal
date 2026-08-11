@@ -1,11 +1,14 @@
 import logging
+import uuid
+from pathlib import Path
 
 from fastapi import APIRouter, Query, Request, Response
+from fastapi.responses import FileResponse
 from pydantic import EmailStr
 
 from cache import get_jobs_page, jobs_page_lock, set_jobs_page
 from config import Settings
-from core.exceptions import TooManyRequestsError
+from core.exceptions import NotFoundError, TooManyRequestsError
 from dependencies import (
     CandidateDep,
     RedisDep,
@@ -17,8 +20,9 @@ from schemas.applications import (
     ApplicationStatusOut,
     ApplyRequest,
 )
-from schemas.jobs import JobListPublicOut
+from schemas.jobs import JobListPublicOut, JobPublicOut
 from services import applications as applications_service
+from services import jobs as jobs_service
 from services.notifications import enqueue_application_confirmation
 from services.registration import enqueue_registration
 
@@ -56,8 +60,8 @@ async def list_jobs(
         logger.warning("jobs cache read failed; serving from db", exc_info=True)
     if cached is not None:
         return JobListPublicOut.model_validate_json(cached)
-    # Single-flight: only one coroutine per page fetches from the DB on a miss;
-    # the rest re-check the cache after it lands.
+    
+    
     async with jobs_page_lock(cache_key):
         try:
             cached = await get_jobs_page(redis, cache_key)
@@ -76,9 +80,23 @@ async def list_jobs(
     return page
 
 
-@router.post("/jobs/{job_id}/apply", response_model=ApplicationOut, status_code=201)
+@router.get("/jobs/{public_id}", response_model=JobPublicOut)
+async def get_job(public_id: uuid.UUID, request: Request, session: SessionDep) -> Response:
+    
+    
+    if not request.scope.get("api_request"):
+        index_html = (
+            Path(__file__).resolve().parent.parent / "frontend" / "dist" / "index.html"
+        )
+        if index_html.exists():
+            return FileResponse(index_html)
+        raise NotFoundError("job not found")
+    return await jobs_service.get_public_job(session, public_id)
+
+
+@router.post("/jobs/{public_id}/apply", response_model=ApplicationOut, status_code=201)
 async def apply(
-    job_id: int,
+    public_id: uuid.UUID,
     body: ApplyRequest,
     request: Request,
     response: Response,
@@ -92,11 +110,22 @@ async def apply(
         redis, settings, f"rate:apply:ip:{ip}", f"rate:apply:email:{email}"
     )
     application, job_title, created, candidate_id, existing_password_hash = (
-        await applications_service.apply(session, job_id, body.name, email, body.resume_url)
+        await applications_service.apply(
+            session,
+            public_id,
+            body.name,
+            email,
+            body.resume_url,
+            body.phone,
+            body.current_location,
+            body.linkedin_url,
+            body.portfolio_url,
+            body.cover_letter,
+        )
     )
     if existing_password_hash is None:
-        # Password hashing is deferred: the apply returns before the 100ms hash
-        # runs. The candidate is not login-enabled until it lands (see auth.py).
+        
+        
         await enqueue_registration(redis, settings, email, body.password)
     if not created:
         response.status_code = 200
@@ -106,7 +135,9 @@ async def apply(
         )
     return ApplicationOut(
         id=application.id,
+        public_id=application.public_id,
         job_id=application.job_id,
+        job_public_id=application.job.public_id,
         job_title=job_title,
         status=application.status,
         created_at=application.created_at,
@@ -125,6 +156,7 @@ async def application_status(
     return [
         ApplicationStatusOut(
             job_id=app.job_id,
+            job_public_id=app.job.public_id,
             job_title=app.job.title,
             status=app.status,
             updated_at=app.updated_at,
@@ -144,6 +176,7 @@ async def my_applications(
     return [
         ApplicationStatusOut(
             job_id=app.job_id,
+            job_public_id=app.job.public_id,
             job_title=app.job.title,
             status=app.status,
             updated_at=app.updated_at,

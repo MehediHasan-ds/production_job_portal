@@ -12,9 +12,9 @@ async def enqueue_email(
     subject: str,
     body: str,
 ) -> bool:
-    # Bounded queue: if the mailer is behind, defer/drop new notifications
-    # (counted) instead of growing Redis without limit. Applications are never
-    # dropped — only their best-effort email.
+    
+    
+    
     depth = await redis.llen(settings.email_queue_name)
     if depth >= settings.email_queue_max_depth:
         await redis.incr(settings.email_dropped_counter_name)
@@ -47,11 +47,14 @@ async def enqueue_status_update(
     candidate_name: str,
     job_title: str,
     new_status: str,
+    notes: str | None = None,
 ) -> None:
     subject = f"Application update: {job_title}"
     body = (
         f"Hi {candidate_name},\n\n"
-        f"Your application for {job_title} is now {new_status}.\n\n"
-        "Best regards,\nHiring Team"
+        f"Your application for {job_title} is now {new_status}."
     )
+    if notes:
+        body += f"\n\nRecruiter notes:\n{notes}"
+    body += "\n\nBest regards,\nHiring Team"
     await enqueue_email(redis, settings, to_email, subject, body)

@@ -3,8 +3,10 @@ import type {
   ApplicationStatus,
   ApplicationStatusOut,
   CandidateOut,
+  Job,
   JobAdminListPage,
   JobAdminOut,
+  JobCreate,
   JobListPage,
   JobUpdate,
   RecruiterOut,
@@ -13,7 +15,14 @@ import type {
   ReviewUpdate,
 } from './types'
 
-const API_BASE: string = (import.meta.env.VITE_API_BASE_URL as string) ?? '/api'
+import { API_BASE as DEV_API_BASE } from './static'
+
+declare const __SPA__: boolean
+
+const PROD_API_BASE: string =
+  (import.meta.env.VITE_API_BASE_URL as string) ?? '/api'
+
+const API_BASE: string = __SPA__ ? DEV_API_BASE : PROD_API_BASE
 
 export interface ApiError extends Error {
   status: number
@@ -43,7 +52,10 @@ function toError(status: number, payload: unknown, retryAfter: string | null): A
   return err
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function requestRaw(
+  path: string,
+  init: RequestInit = {},
+): Promise<{ res: Response; payload: unknown }> {
   let res: Response
   try {
     res = await fetch(`${API_BASE}${path}`, {
@@ -55,7 +67,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw toError(0, { detail: 'cannot reach the server, try again shortly' }, null)
   }
   if (res.status === 204) {
-    return undefined as T
+    return { res, payload: undefined }
   }
   const text = await res.text()
   let payload: unknown = null
@@ -69,6 +81,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!res.ok) {
     throw toError(res.status, payload, res.headers.get('retry-after'))
   }
+  return { res, payload }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const { payload } = await requestRaw(path, init)
   return payload as T
 }
 
@@ -88,16 +105,30 @@ export const api = {
   listJobs: (cursor?: string, limit = 20): Promise<JobListPage> =>
     request(`/jobs${encodeQuery({ cursor, limit })}`),
 
-  apply: (
-    jobId: number,
+  publicJob: (publicId: string): Promise<Job> => request(`/jobs/${publicId}`),
+
+  apply: async (
+    jobPublicId: string,
     body: {
       name: string
       email: string
+      phone: string
+      current_location: string
       resume_url: string
+      cover_letter: string
+      linkedin_url: string
+      portfolio_url: string
       password: string
       password_confirm: string
     },
-  ): Promise<ApplicationOut> => request(`/jobs/${jobId}/apply`, json('POST', body)),
+  ): Promise<{ created: boolean; app: ApplicationOut }> => {
+    const { res, payload } = await requestRaw(
+      `/jobs/${jobPublicId}/apply`,
+      json('POST', body),
+    )
+    
+    return { created: res.status === 201, app: payload as ApplicationOut }
+  },
 
   lookupStatus: (email: string): Promise<ApplicationStatusOut[]> =>
     request(`/applications/status${encodeQuery({ email })}`),
@@ -120,30 +151,41 @@ export const api = {
   recruiterJobs: (cursor?: string, limit = 20): Promise<JobAdminListPage> =>
     request(`/recruiters/jobs${encodeQuery({ cursor, limit })}`),
 
-  createJob: (
-    body: { title: string; description: string; location?: string | null; salary_range?: string | null },
-  ): Promise<JobAdminOut> => request('/recruiters/jobs', json('POST', body)),
+  createJob: (body: JobCreate): Promise<JobAdminOut> =>
+    request('/recruiters/jobs', json('POST', body)),
 
-  updateJob: (jobId: number, body: JobUpdate): Promise<JobAdminOut> =>
-    request(`/recruiters/jobs/${jobId}`, json('PATCH', body)),
+  updateJob: (publicId: string, body: JobUpdate): Promise<JobAdminOut> =>
+    request(`/recruiters/jobs/${publicId}`, json('PATCH', body)),
 
-  reviewApplications: (
-    jobId: number,
-    cursor?: string,
-    status?: ApplicationStatus,
-    limit = 50,
-  ): Promise<ReviewPage> =>
+  getJob: (publicId: string): Promise<JobAdminOut> =>
+    request(`/recruiters/jobs/${publicId}`),
+
+  reviewApplications: (params: {
+    cursor?: string
+    limit?: number
+    status?: ApplicationStatus
+    jobPublicId?: string
+    dateFrom?: string
+    dateTo?: string
+  }): Promise<ReviewPage> =>
     request(
-      `/recruiters/jobs/${jobId}/applications${encodeQuery({ cursor, status, limit })}`,
+      `/recruiters/applications${encodeQuery({
+        cursor: params.cursor,
+        limit: params.limit,
+        status: params.status,
+        job_public_id: params.jobPublicId,
+        date_from: params.dateFrom,
+        date_to: params.dateTo,
+      })}`,
     ),
 
   updateApplication: (
-    jobId: number,
-    applicationId: number,
+    jobPublicId: string,
+    applicationPublicId: string,
     body: ReviewUpdate,
   ): Promise<ReviewItem> =>
     request(
-      `/recruiters/jobs/${jobId}/applications/${applicationId}`,
+      `/recruiters/jobs/${jobPublicId}/applications/${applicationPublicId}`,
       json('PATCH', body),
     ),
 }

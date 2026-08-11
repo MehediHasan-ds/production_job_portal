@@ -1,3 +1,5 @@
+import uuid
+
 from sqlalchemy import select, tuple_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,12 +32,17 @@ async def list_open_jobs(
 
 async def apply(
     session: AsyncSession,
-    job_id: int,
+    job_public_id: uuid.UUID,
     name: str,
     email: str,
     resume_url: str,
+    phone: str,
+    current_location: str,
+    linkedin_url: str,
+    portfolio_url: str,
+    cover_letter: str,
 ) -> tuple[Application, str, bool, int, str | None]:
-    job = await session.get(Job, job_id)
+    job = await session.scalar(select(Job).where(Job.public_id == job_public_id))
     if job is None:
         raise NotFoundError("job not found")
     if job.status != JobStatus.open:
@@ -43,10 +50,25 @@ async def apply(
 
     candidate_stmt = (
         pg_insert(Candidate)
-        .values(email=email, full_name=name, resume_url=resume_url)
+        .values(
+            email=email,
+            full_name=name,
+            resume_url=resume_url,
+            phone=phone,
+            current_location=current_location,
+            linkedin_url=linkedin_url,
+            portfolio_url=portfolio_url or None,
+        )
         .on_conflict_do_update(
             index_elements=["email"],
-            set_={"full_name": name, "resume_url": resume_url},
+            set_={
+                "full_name": name,
+                "resume_url": resume_url,
+                "phone": phone,
+                "current_location": current_location,
+                "linkedin_url": linkedin_url,
+                "portfolio_url": portfolio_url or None,
+            },
         )
         .returning(Candidate.id, Candidate.password_hash)
     )
@@ -57,9 +79,10 @@ async def apply(
     app_stmt = (
         pg_insert(Application)
         .values(
-            job_id=job_id,
+            job_id=job.id,
             candidate_id=candidate_id,
             status=ApplicationStatus.submitted,
+            cover_letter=cover_letter,
         )
         .on_conflict_do_nothing(index_elements=["candidate_id", "job_id"])
         .returning(Application.id)
@@ -68,13 +91,19 @@ async def apply(
     created = app_id is not None
     if app_id is None:
         application = await session.scalar(
-            select(Application).where(
+            select(Application)
+            .where(
                 Application.candidate_id == candidate_id,
-                Application.job_id == job_id,
+                Application.job_id == job.id,
             )
+            .options(selectinload(Application.job))
         )
     else:
-        application = await session.get(Application, app_id)
+        application = await session.scalar(
+            select(Application)
+            .where(Application.id == app_id)
+            .options(selectinload(Application.job))
+        )
     if application is None:
         raise NotFoundError("application no longer exists")
     return application, job.title, created, candidate_id, existing_password_hash

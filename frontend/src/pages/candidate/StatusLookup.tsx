@@ -1,9 +1,10 @@
 import { useState } from 'react'
+import { Alert, Button, Card, Container, Form, Spinner } from 'react-bootstrap'
 import { api } from '../../api'
+import { errorText } from '../../errorText'
 import type { ApplicationStatusOut } from '../../types'
-import ErrorBox from '../../components/ErrorBox'
-import Spinner from '../../components/Spinner'
-import StatusPill from '../../components/StatusPill'
+import StatusBadge from '../../components/StatusBadge'
+import { formatDateTime } from '../../format'
 
 export default function StatusLookup() {
   const [email, setEmail] = useState('')
@@ -22,57 +23,61 @@ export default function StatusLookup() {
       const result = await api.lookupStatus(email.trim().toLowerCase())
       setItems(result)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'lookup failed')
+      setError(errorText(err))
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <div className="container section">
-      <h1>Application Status</h1>
-      <p className="muted">
-        Enter the email you applied with to see the current status of every
-        application. For the account dashboard, log in instead.
-      </p>
-      <form onSubmit={handleSubmit} className="grid" style={{ maxWidth: 420 }}>
-        <div className="field">
-          <label htmlFor="status-email">Email</label>
-          <input
-            id="status-email"
-            className="input"
+    <Container className="py-4 py-lg-5 fade-in">
+      <div className="mx-auto" style={{ maxWidth: 640 }}>
+        <h1 className="h3 fw-bold mb-2">Application Status</h1>
+        <p className="text-secondary small mb-4">
+          Enter the email you applied with to see the current status of every
+          application. For the account dashboard, log in instead.
+        </p>
+        <Form onSubmit={handleSubmit} className="d-flex flex-column flex-sm-row gap-2">
+          <Form.Control
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             autoComplete="email"
             required
+            className="flex-grow-1"
+            placeholder="you@example.com"
           />
-        </div>
-        <div>
-          <button type="submit" className="button" disabled={loading}>
-            {loading ? <Spinner /> : 'Look up status'}
-          </button>
-        </div>
-      </form>
-      <ErrorBox message={error} />
-      {!loading && searched && items && (
-        <div className="mt-2">
-          {items.length === 0 ? (
-            <p className="muted">No applications found for that email.</p>
-          ) : (
-            items.map((item) => (
-              <div key={item.job_id} className="card">
-                <div className="actions">
-                  <strong>{item.job_title}</strong>
-                  <span className="spacer" />
-                  <StatusPill status={item.status} />
-                </div>
-                <div className="muted">Updated {new Date(item.updated_at).toLocaleDateString()}</div>
-              </div>
-            ))
-          )}
-        </div>
-      )}
-    </div>
+          <Button type="submit" variant="primary" disabled={loading}>
+            {loading ? <Spinner animation="border" size="sm" /> : 'Look up status'}
+          </Button>
+        </Form>
+        {error && (
+          <Alert variant="danger" className="mt-3 py-2">
+            {error}
+          </Alert>
+        )}
+        {!loading && searched && items && (
+          <div className="mt-4">
+            {items.length === 0 ? (
+              <p className="text-secondary">No applications found for that email.</p>
+            ) : (
+              items.map((item) => (
+                <Card key={item.job_public_id} className="mb-3">
+                  <Card.Body className="p-4 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                    <div>
+                      <strong>{item.job_title}</strong>
+                      <div className="text-secondary small">
+                        Updated {formatDateTime(item.updated_at)}
+                      </div>
+                    </div>
+                    <StatusBadge status={item.status} />
+                  </Card.Body>
+                </Card>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+    </Container>
   )
 }

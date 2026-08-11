@@ -19,8 +19,8 @@ class MailerError(Exception):
 
 
 def jittered_backoff(base: float, attempt: int) -> float:
-    # Full jitter spreads reconnects so a recovering SMTP isn't slammed by
-    # every worker retrying at the same instant.
+    
+    
     return random.uniform(0, base * attempt)
 
 
@@ -29,9 +29,9 @@ async def make_smtp_client(settings: Settings) -> SMTP:
         hostname=settings.smtp_host,
         port=settings.smtp_port,
         timeout=settings.smtp_timeout_seconds,
+        start_tls=True,
     )
     await client.connect()
-    await client.starttls()
     await client.login(settings.smtp_user, settings.smtp_password)
     return client
 
@@ -158,11 +158,11 @@ async def run(settings: Settings) -> None:
                     dest="RIGHT",
                 )
             except RedisTimeoutError:
-                # Idle block hit the socket timeout; treat as an idle tick.
-                # The client reconnects on read timeout, so the loop stays healthy.
+                
+                
                 raw = None
             if raw is None:
-                # Queue idle tick; report depth so a backlog is visible.
+                
                 now = time.monotonic()
                 if now - last_log >= settings.mailer_queue_log_seconds:
                     queued = await redis.llen(settings.email_queue_name)

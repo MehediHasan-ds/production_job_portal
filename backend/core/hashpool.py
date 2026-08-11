@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 
 class HashScheduler:
-    # PBKDF2 releases the GIL, so threads give real multi-core parallelism.
+    
     def __init__(
         self, total_slots: int, candidate_budget: int, recruiter_budget: int
     ) -> None:
@@ -17,7 +17,7 @@ class HashScheduler:
         )
 
     async def login(self, is_candidate: bool, fn, *args):
-        # Logins pre-empt registration work for their class budget.
+        
         async with self._candidate if is_candidate else self._recruiter:
             async with self._lock:
                 self._pending_logins += 1
@@ -31,7 +31,7 @@ class HashScheduler:
                     self._pending_logins -= 1
 
     async def try_register(self, fn, *args):
-        # Registration fills leftover capacity only. None means login traffic.
+        
         async with self._lock:
             if self._pending_logins or self._total.locked():
                 return None

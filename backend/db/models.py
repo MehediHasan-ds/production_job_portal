@@ -1,4 +1,5 @@
 import enum
+import uuid
 from datetime import datetime
 from typing import Optional
 
@@ -9,10 +10,14 @@ from sqlalchemy import (
     Index,
     String,
     Text,
+    Uuid,
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+from core.jd_catalog import public_sections as filter_public_sections
 
 
 class Base(DeclarativeBase):
@@ -34,12 +39,22 @@ class ApplicationStatus(str, enum.Enum):
 
 class Candidate(Base):
     __tablename__ = "candidates"
+    __table_args__ = (Index("ux_candidates_public_id", "public_id", unique=True),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    public_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        server_default=func.gen_random_uuid(),
+        nullable=False,
+    )
     email: Mapped[str] = mapped_column(String(320), unique=True)
     full_name: Mapped[str] = mapped_column(String(255))
     resume_url: Mapped[str] = mapped_column(String(1024))
-    # NULL until the registration hash lands; existing hashes are never overwritten.
+    phone: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    current_location: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    linkedin_url: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)
+    portfolio_url: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)
+    
     password_hash: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -52,11 +67,17 @@ class Candidate(Base):
 
 class Recruiter(Base):
     __tablename__ = "recruiters"
+    __table_args__ = (Index("ux_recruiters_public_id", "public_id", unique=True),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    public_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        server_default=func.gen_random_uuid(),
+        nullable=False,
+    )
     email: Mapped[str] = mapped_column(String(320), unique=True)
     full_name: Mapped[str] = mapped_column(String(255))
-    # PBKDF2-HMAC-SHA256: iterations$salt$hash
+    
     password_hash: Mapped[str] = mapped_column(String(512))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -70,13 +91,19 @@ class Recruiter(Base):
 class Job(Base):
     __tablename__ = "jobs"
     __table_args__ = (
-        # Active job listing + keyset cursor
-        Index("ix_jobs_status_created", "status", "created_at"),
-        # Recruiter "my jobs" dashboard
-        Index("ix_jobs_recruiter_created", "recruiter_id", "created_at"),
+        
+        Index("ix_jobs_status_created", "status", "created_at", "id"),
+        
+        Index("ix_jobs_recruiter_created", "recruiter_id", "created_at", "id"),
+        Index("ux_jobs_public_id", "public_id", unique=True),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    public_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        server_default=func.gen_random_uuid(),
+        nullable=False,
+    )
     recruiter_id: Mapped[int] = mapped_column(
         ForeignKey("recruiters.id", ondelete="CASCADE")
     )
@@ -84,6 +111,10 @@ class Job(Base):
     description: Mapped[str] = mapped_column(Text)
     location: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     salary_range: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    
+    
+    
+    sections: Mapped[Optional[list[dict]]] = mapped_column(JSONB, nullable=True)
     status: Mapped[JobStatus] = mapped_column(
         Enum(JobStatus, name="job_status"),
         default=JobStatus.open,
@@ -101,19 +132,37 @@ class Job(Base):
         back_populates="job", cascade="all, delete-orphan"
     )
 
+    @property
+    def public_sections(self) -> list[dict]:
+        """Visible, non-empty sections in stored order — the only sections the
+        public API may serialize (hidden content is confidential)."""
+        return filter_public_sections(self.sections)
+
 
 class Application(Base):
     __tablename__ = "applications"
     __table_args__ = (
-        # Recruiter review board
-        Index("ix_applications_job_status_created", "job_id", "status", "created_at"),
-        # Candidate status lookup
-        Index("ix_applications_candidate_created", "candidate_id", "created_at"),
-        # One application per candidate per job (idempotent apply)
+        
+        Index(
+            "ix_applications_job_status_created",
+            "job_id",
+            "status",
+            "created_at",
+            "id",
+        ),
+        
+        Index("ix_applications_candidate_created", "candidate_id", "created_at", "id"),
+        
         UniqueConstraint("candidate_id", "job_id", name="uq_applications_candidate_job"),
+        Index("ux_applications_public_id", "public_id", unique=True),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    public_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        server_default=func.gen_random_uuid(),
+        nullable=False,
+    )
     job_id: Mapped[int] = mapped_column(
         ForeignKey("jobs.id", ondelete="CASCADE")
     )
@@ -125,6 +174,7 @@ class Application(Base):
         default=ApplicationStatus.submitted,
         server_default="submitted",
     )
+    cover_letter: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

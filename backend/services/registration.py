@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 async def hash_password_for_registration(
     scheduler: HashScheduler, settings: Settings, password: str
 ) -> str:
-    # Waits for a free hash slot; login traffic delays registrations, never starves logins.
+    
     while True:
         hashed = await scheduler.try_register(
             hash_password, password, settings.password_hash_iterations
@@ -31,7 +31,7 @@ async def hash_password_for_registration(
 async def set_candidate_password(
     session: AsyncSession, email: str, password_hash: str
 ) -> None:
-    # Only the first hash sticks, so re-applying cannot reset an existing account.
+    
     await session.execute(
         update(Candidate)
         .where(
@@ -45,8 +45,8 @@ async def set_candidate_password(
 async def enqueue_registration(
     redis: Redis, settings: Settings, email: str, password: str
 ) -> bool:
-    # Bounded queue: past the cap the hash job is dropped (counted) and the account
-    # stays not-login-enabled; a later re-apply re-enqueues it.
+    
+    
     depth = await redis.llen(settings.registration_queue_name)
     if depth >= settings.registration_queue_max_depth:
         await redis.incr(settings.registration_dropped_counter_name)
@@ -70,8 +70,8 @@ async def run_registration_worker(
                 timeout=settings.registration_queue_block_seconds,
             )
         except RedisTimeoutError:
-            # Idle block hit the socket timeout; poll again. The client
-            # reconnects on read timeout, so the loop stays healthy.
+            
+            
             continue
         if item is None:
             continue

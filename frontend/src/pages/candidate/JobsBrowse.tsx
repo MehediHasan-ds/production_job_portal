@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Alert, Button, Card, Container, Spinner } from 'react-bootstrap'
 import { api } from '../../api'
+import { errorText } from '../../errorText'
 import type { Job } from '../../types'
-import ErrorBox from '../../components/ErrorBox'
-import Spinner from '../../components/Spinner'
 
 export default function JobsBrowse() {
   const [jobs, setJobs] = useState<Job[]>([])
@@ -19,7 +19,7 @@ export default function JobsBrowse() {
       setNextCursor(page.next_cursor)
       setError(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'failed to load jobs')
+      setError(errorText(e))
     } finally {
       setLoading(false)
       setLoadingMore(false)
@@ -31,41 +31,50 @@ export default function JobsBrowse() {
   }, [load])
 
   return (
-    <div className="container section">
-      <h1>Open Positions</h1>
-      <ErrorBox message={error} />
+    <Container className="py-4 py-lg-5 fade-in">
+      <h1 className="h3 fw-bold mb-4">Open Positions</h1>
+      {error && (
+        <Alert variant="danger" className="py-2">
+          {error}
+        </Alert>
+      )}
       {loading ? (
-        <p>
-          <Spinner /> Loading jobs...
+        <p className="text-secondary">
+          <Spinner animation="border" size="sm" /> Loading jobs...
         </p>
       ) : jobs.length === 0 ? (
-        <p className="muted">No open positions right now.</p>
+        <p className="text-secondary">No open positions right now.</p>
       ) : (
         jobs.map((job) => (
-          <Link key={job.id} to={`/jobs/${job.id}`} className="card job-row">
-            <h3>{job.title}</h3>
-            <div className="job-meta">
-              {job.location ?? 'Remote'}
-              {job.salary_range ? ` \u00b7 ${job.salary_range}` : ''}
-            </div>
-            <p className="job-desc">{job.description}</p>
-          </Link>
+          <Card
+            key={job.public_id}
+            as={Link}
+            to={`/jobs/${job.public_id}`}
+            className="job-card text-decoration-none mb-3"
+          >
+            <Card.Body className="p-4">
+              <Card.Title className="fw-semibold h5 mb-1">{job.title}</Card.Title>
+              <div className="job-meta text-secondary small mb-2">
+                {job.location ?? 'Remote'}
+                {job.salary_range ? ` \u00b7 ${job.salary_range}` : ''}
+              </div>
+              <Card.Text as="div" className="job-desc">
+                {job.description}
+              </Card.Text>
+            </Card.Body>
+          </Card>
         ))
       )}
       {nextCursor && (
-        <div className="actions mt-2">
-          <button
-            className="button"
-            disabled={loadingMore}
-            onClick={() => {
-              setLoadingMore(true)
-              void load(nextCursor)
-            }}
-          >
-            {loadingMore ? <Spinner /> : 'Load more'}
-          </button>
+        <div className="text-center mt-4">
+          <Button variant="outline-primary" disabled={loadingMore} onClick={() => {
+            setLoadingMore(true)
+            void load(nextCursor)
+          }}>
+            {loadingMore ? <Spinner animation="border" size="sm" /> : 'Load more'}
+          </Button>
         </div>
       )}
-    </div>
+    </Container>
   )
 }

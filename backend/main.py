@@ -1,10 +1,12 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import redis.asyncio as aioredis
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, Request, Response
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from config import Settings, get_settings
@@ -18,6 +20,22 @@ from services.registration import run_registration_worker
 
 logger = logging.getLogger(__name__)
 
+DIST_DIR = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+INDEX_HTML = DIST_DIR / "index.html"
+
+
+def is_api_request(path: str, method: str) -> bool:
+    
+    
+    
+    if path.startswith(("/auth", "/applications", "/recruiters")):
+        return True
+    if method == "GET" and (path == "/jobs" or path.startswith("/jobs/")):
+        return True
+    if method == "POST" and path.startswith("/jobs/") and path.endswith("/apply"):
+        return True
+    return False
+
 
 def _log_task_failure(task: asyncio.Task) -> None:
     if task.cancelled():
@@ -28,8 +46,8 @@ def _log_task_failure(task: asyncio.Task) -> None:
 
 
 async def dependency_monitor(app: FastAPI, settings: Settings) -> None:
-    # Background health state so the shedder can reject requests fast when a
-    # dependency is down instead of letting every request burn a connect timeout.
+    
+    
     last_db: bool | None = None
     last_redis: bool | None = None
     while True:
@@ -72,13 +90,13 @@ async def lifespan(app: FastAPI):
     app.state.engine = engine
     app.state.session_factory = session_factory
     app.state.redis = redis
-    # PBKDF2 hash pool, login-priority over registration.
+    
     app.state.hash_scheduler = HashScheduler(
         total_slots=settings.hash_pool_threads,
         candidate_budget=settings.hash_pool_candidate_budget,
         recruiter_budget=settings.hash_pool_recruiter_budget,
     )
-    # per-feature admission doormen for the load shedder middleware
+    
     app.state.doormen = {
         "apply": Doorman(
             settings.admission_apply_inside,
@@ -106,7 +124,7 @@ async def lifespan(app: FastAPI):
             0,
         ),
     }
-    # assume healthy at boot; the monitor corrects this within one interval
+    
     app.state.db_healthy = True
     app.state.redis_healthy = True
 
@@ -132,7 +150,7 @@ async def lifespan(app: FastAPI):
 
 
 def feature_for(path: str, method: str) -> str:
-    if method == "GET" and path == "/jobs":
+    if method == "GET" and (path == "/jobs" or path.startswith("/jobs/")):
         return "browse"
     if method == "POST" and path.startswith("/jobs/") and path.endswith("/apply"):
         return "apply"
@@ -153,12 +171,50 @@ def create_app() -> FastAPI:
     app.include_router(review.router)
 
     @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        if get_settings().app_env == "production":
+            response.headers.setdefault("X-Content-Type-Options", "nosniff")
+            response.headers.setdefault("Referrer-Policy", "no-referrer")
+            response.headers.setdefault(
+                "Content-Security-Policy",
+                "default-src 'self'; script-src 'self'; style-src 'self'; "
+                "img-src 'self' data:; connect-src 'self'; font-src 'self'; "
+                "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; "
+                "form-action 'self'",
+            )
+            response.headers.setdefault(
+                "Strict-Transport-Security", "max-age=31536000"
+            )
+        return response
+
+    @app.middleware("http")
+    async def strip_api_prefix(request: Request, call_next):
+        
+        
+        
+        
+        path = request.scope.get("path", "")
+        if path == "/api":
+            request.scope["path"] = "/"
+            request.scope["api_request"] = True
+        elif path.startswith("/api/"):
+            request.scope["path"] = "/" + path[len("/api/"):]
+            request.scope["api_request"] = True
+        return await call_next(request)
+
+    @app.middleware("http")
     async def admission_guard(request: Request, call_next):
         rid = new_request_id()
         settings = get_settings()
-        # Shed work before it can queue on a DB/Redis connection. Never shed the
-        # liveness/readiness probes so orchestrators can still see the worker.
-        shed = request.url.path not in ("/health", "/ready")
+        
+        
+        
+        
+        path = request.url.path
+        shed = request.scope.get("api_request", False) or is_api_request(path, request.method)
+        if path in ("/health", "/ready"):
+            shed = False
         if shed:
             length = request.headers.get("content-length")
             if length and length.isdigit() and int(length) > settings.max_request_body_bytes:
@@ -171,8 +227,8 @@ def create_app() -> FastAPI:
                     headers={"X-Request-ID": rid},
                 )
             if not app.state.db_healthy:
-                # Shed before requests queue on a down database: a 503 in
-                # milliseconds beats a 5s connect timeout per worker.
+                
+                
                 return JSONResponse(
                     status_code=503,
                     content={
@@ -184,7 +240,7 @@ def create_app() -> FastAPI:
                         "X-Request-ID": rid,
                     },
                 )
-            doorman = app.state.doormen[feature_for(request.url.path, request.method)]
+            doorman = app.state.doormen[feature_for(path, request.method)]
             if not await doorman.admit():
                 return JSONResponse(
                     status_code=503,
@@ -221,6 +277,19 @@ def create_app() -> FastAPI:
                 status_code=503, content={"status": "not ready"}
             )
         return {"status": "ready"}
+
+    if INDEX_HTML.exists():
+        
+        
+        app.mount("/assets", StaticFiles(directory=DIST_DIR / "assets"), name="static")
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        async def spa(request: Request, full_path: str) -> Response:
+            
+            
+            if request.scope.get("api_request"):
+                return JSONResponse(status_code=404, content={"detail": "not found"})
+            return FileResponse(INDEX_HTML)
 
     return app
 

@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from fastapi import APIRouter, Query
 
 from cache import invalidate_jobs_cache
@@ -34,22 +36,22 @@ async def create_job(
     return job
 
 
-@router.get("/jobs/{job_id}", response_model=JobAdminOut)
+@router.get("/jobs/{public_id}", response_model=JobAdminOut)
 async def get_job(
-    job_id: int, recruiter: RecruiterDep, session: SessionDep
+    public_id: UUID, recruiter: RecruiterDep, session: SessionDep
 ) -> Job:
-    return await jobs_service.get_owned_job(session, recruiter.id, job_id)
+    return await jobs_service.get_owned_job_by_public_id(session, recruiter.id, public_id)
 
 
-@router.patch("/jobs/{job_id}", response_model=JobAdminOut)
+@router.patch("/jobs/{public_id}", response_model=JobAdminOut)
 async def update_job(
-    job_id: int,
+    public_id: UUID,
     body: JobUpdate,
     recruiter: RecruiterDep,
     session: SessionDep,
     redis: RedisDep,
 ) -> Job:
-    job = await jobs_service.get_owned_job(session, recruiter.id, job_id)
+    job = await jobs_service.get_owned_job_by_public_id(session, recruiter.id, public_id)
     await jobs_service.update_job(session, job, body)
     await invalidate_jobs_cache(redis)
     return job
